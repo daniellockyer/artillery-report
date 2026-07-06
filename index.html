@@ -1,0 +1,828 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Artillery Report Viewer</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b0f14;
+        --panel: #121821;
+        --panel-2: #171f2b;
+        --border: #243041;
+        --text: #e7edf5;
+        --muted: #8fa0b5;
+        --accent: #5b9dff;
+        --accent-2: #7ee787;
+        --warn: #f0b429;
+        --danger: #ff7b72;
+        --shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+        --radius: 14px;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family:
+          Inter,
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          sans-serif;
+        background:
+          radial-gradient(circle at top, rgba(91, 157, 255, 0.12), transparent 32%),
+          var(--bg);
+        color: var(--text);
+      }
+
+      .page {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 32px 20px 48px;
+      }
+
+      header {
+        margin-bottom: 24px;
+      }
+
+      h1 {
+        margin: 0 0 8px;
+        font-size: 1.75rem;
+        letter-spacing: -0.03em;
+      }
+
+      .subtitle {
+        margin: 0;
+        color: var(--muted);
+        line-height: 1.5;
+      }
+
+      .dropzone {
+        border: 1px dashed var(--border);
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.02), transparent), var(--panel);
+        border-radius: var(--radius);
+        padding: 28px;
+        text-align: center;
+        transition:
+          border-color 0.15s ease,
+          background 0.15s ease,
+          transform 0.15s ease;
+        box-shadow: var(--shadow);
+      }
+
+      .dropzone.dragover {
+        border-color: var(--accent);
+        background: rgba(91, 157, 255, 0.08);
+        transform: translateY(-1px);
+      }
+
+      .dropzone strong {
+        display: block;
+        font-size: 1.05rem;
+        margin-bottom: 8px;
+      }
+
+      .dropzone p {
+        margin: 0 0 16px;
+        color: var(--muted);
+      }
+
+      .actions {
+        display: flex;
+        gap: 12px;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+
+      button,
+      .file-button {
+        appearance: none;
+        border: 1px solid var(--border);
+        background: var(--panel-2);
+        color: var(--text);
+        border-radius: 999px;
+        padding: 10px 16px;
+        font: inherit;
+        cursor: pointer;
+      }
+
+      button:hover,
+      .file-button:hover {
+        border-color: var(--accent);
+      }
+
+      input[type='file'] {
+        display: none;
+      }
+
+      .error {
+        margin-top: 16px;
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: rgba(255, 123, 114, 0.12);
+        border: 1px solid rgba(255, 123, 114, 0.35);
+        color: #ffd5d1;
+        display: none;
+      }
+
+      .report-meta {
+        display: none;
+        margin-top: 18px;
+        padding: 14px 16px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid var(--border);
+        color: var(--muted);
+        font-size: 0.92rem;
+      }
+
+      .dashboard {
+        display: none;
+        margin-top: 24px;
+      }
+
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+        gap: 14px;
+        margin-bottom: 18px;
+      }
+
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 16px;
+        box-shadow: var(--shadow);
+      }
+
+      .card-label {
+        color: var(--muted);
+        font-size: 0.82rem;
+        margin-bottom: 8px;
+      }
+
+      .card-value {
+        font-size: 1.45rem;
+        font-weight: 650;
+        letter-spacing: -0.03em;
+      }
+
+      .card-sub {
+        margin-top: 6px;
+        color: var(--muted);
+        font-size: 0.82rem;
+      }
+
+      .card-value.good {
+        color: var(--accent-2);
+      }
+
+      .card-value.warn {
+        color: var(--warn);
+      }
+
+      .card-value.bad {
+        color: var(--danger);
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(12, 1fr);
+        gap: 16px;
+      }
+
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 16px;
+        box-shadow: var(--shadow);
+      }
+
+      .panel h2 {
+        margin: 0 0 4px;
+        font-size: 1rem;
+      }
+
+      .panel p {
+        margin: 0 0 14px;
+        color: var(--muted);
+        font-size: 0.88rem;
+      }
+
+      .span-8 {
+        grid-column: span 8;
+      }
+
+      .span-6 {
+        grid-column: span 6;
+      }
+
+      .span-4 {
+        grid-column: span 4;
+      }
+
+      .chart-wrap {
+        position: relative;
+        height: 320px;
+      }
+
+      .chart-wrap.short {
+        height: 260px;
+      }
+
+      .errors-list {
+        margin-top: 8px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .pill {
+        border-radius: 999px;
+        padding: 6px 10px;
+        background: rgba(255, 123, 114, 0.12);
+        border: 1px solid rgba(255, 123, 114, 0.25);
+        color: #ffd5d1;
+        font-size: 0.82rem;
+      }
+
+      @media (max-width: 960px) {
+        .span-8,
+        .span-6,
+        .span-4 {
+          grid-column: span 12;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <h1>Artillery Report Viewer</h1>
+        <p class="subtitle">
+          Drop an Artillery JSON report (for example <code>test-run-report.json</code>) to explore latency,
+          throughput, and error trends.
+        </p>
+      </header>
+
+      <section id="dropzone" class="dropzone">
+        <strong>Drop report JSON here</strong>
+        <p>Supports Artillery <code>--output</code> reports with <code>aggregate</code> and <code>intermediate</code> sections.</p>
+        <div class="actions">
+          <label class="file-button">
+            Choose file
+            <input id="file-input" type="file" accept=".json,application/json" />
+          </label>
+        </div>
+        <div id="error" class="error"></div>
+        <div id="report-meta" class="report-meta"></div>
+      </section>
+
+      <section id="dashboard" class="dashboard">
+        <div id="cards" class="cards"></div>
+
+        <div class="grid">
+          <div class="panel span-8">
+            <h2>Response time over time</h2>
+            <p>Per-bucket latency percentiles from Artillery intermediate summaries.</p>
+            <div class="chart-wrap"><canvas id="latency-chart"></canvas></div>
+          </div>
+
+          <div class="panel span-4">
+            <h2>Aggregate latency</h2>
+            <p>Overall percentile distribution for HTTP response time.</p>
+            <div class="chart-wrap short"><canvas id="latency-summary-chart"></canvas></div>
+          </div>
+
+          <div class="panel span-6">
+            <h2>Request rate</h2>
+            <p>Configured/observed request rate per 10s bucket.</p>
+            <div class="chart-wrap short"><canvas id="rate-chart"></canvas></div>
+          </div>
+
+          <div class="panel span-6">
+            <h2>Throughput per bucket</h2>
+            <p>Requests sent, responses received, and failures per bucket.</p>
+            <div class="chart-wrap short"><canvas id="throughput-chart"></canvas></div>
+          </div>
+
+          <div class="panel span-4">
+            <h2>HTTP status codes</h2>
+            <p>Aggregate response code breakdown.</p>
+            <div class="chart-wrap short"><canvas id="status-chart"></canvas></div>
+          </div>
+
+          <div class="panel span-8">
+            <h2>Errors</h2>
+            <p>Aggregate error counters from the run.</p>
+            <div id="errors-list" class="errors-list"></div>
+            <div class="chart-wrap short"><canvas id="errors-chart"></canvas></div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <script>
+      const charts = [];
+      const dropzone = document.getElementById('dropzone');
+      const fileInput = document.getElementById('file-input');
+      const errorEl = document.getElementById('error');
+      const reportMetaEl = document.getElementById('report-meta');
+      const dashboardEl = document.getElementById('dashboard');
+      const cardsEl = document.getElementById('cards');
+      const errorsListEl = document.getElementById('errors-list');
+
+      const chartDefaults = {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            labels: { color: '#c7d2e0' },
+          },
+        },
+        scales: {
+          x: {
+            ticks: { color: '#8fa0b5' },
+            grid: { color: 'rgba(143, 160, 181, 0.12)' },
+          },
+          y: {
+            ticks: { color: '#8fa0b5' },
+            grid: { color: 'rgba(143, 160, 181, 0.12)' },
+          },
+        },
+      };
+
+      function showError(message) {
+        errorEl.style.display = 'block';
+        errorEl.textContent = message;
+      }
+
+      function clearError() {
+        errorEl.style.display = 'none';
+        errorEl.textContent = '';
+      }
+
+      function destroyCharts() {
+        while (charts.length > 0) {
+          charts.pop().destroy();
+        }
+      }
+
+      function formatMs(value) {
+        if (value == null || Number.isNaN(value)) return '—';
+        if (value >= 1000) return `${(value / 1000).toFixed(2)} s`;
+        return `${Math.round(value)} ms`;
+      }
+
+      function formatNumber(value) {
+        if (value == null || Number.isNaN(value)) return '—';
+        return new Intl.NumberFormat().format(Math.round(value));
+      }
+
+      function formatPercent(value) {
+        if (value == null || Number.isNaN(value)) return '—';
+        return `${value.toFixed(2)}%`;
+      }
+
+      function formatDuration(ms) {
+        if (!ms || ms < 0) return '—';
+        const totalSeconds = Math.round(ms / 1000);
+        const minutes = Math.floor(totalSeconds / 60);
+        const seconds = totalSeconds % 60;
+        if (minutes === 0) return `${seconds}s`;
+        return `${minutes}m ${seconds}s`;
+      }
+
+      function parseReport(raw) {
+        const report = JSON.parse(raw);
+        if (!report || typeof report !== 'object' || !report.aggregate) {
+          throw new Error('Invalid Artillery report: expected top-level "aggregate" object.');
+        }
+        return report;
+      }
+
+      function getCounter(counters, key) {
+        return counters?.[key] ?? 0;
+      }
+
+      function extractHttpCodes(counters) {
+        const codes = {};
+        for (const [key, value] of Object.entries(counters || {})) {
+          const match = key.match(/^http\.codes\.(\d+)$/);
+          if (match) codes[match[1]] = value;
+        }
+        return Object.entries(codes).sort((a, b) => Number(a[0]) - Number(b[0]));
+      }
+
+      function extractErrors(counters) {
+        const errors = {};
+        for (const [key, value] of Object.entries(counters || {})) {
+          if (key.startsWith('errors.')) {
+            errors[key.slice('errors.'.length)] = value;
+          }
+        }
+        return Object.entries(errors).sort((a, b) => b[1] - a[1]);
+      }
+
+      function getResponseSummary(report) {
+        return (
+          report.aggregate.summaries?.['http.response_time'] ||
+          report.aggregate.histograms?.['http.response_time'] ||
+          null
+        );
+      }
+
+      function buildSeries(report) {
+        const buckets = Array.isArray(report.intermediate) ? report.intermediate : [];
+        if (buckets.length === 0) return null;
+
+        const startPeriod = Number(buckets[0].period);
+        const labels = buckets.map((bucket) => {
+          const offsetSec = Math.round((Number(bucket.period) - startPeriod) / 1000);
+          return `T+${offsetSec}s`;
+        });
+
+        return {
+          labels,
+          requestRate: buckets.map((bucket) => bucket.rates?.['http.request_rate'] ?? bucket['http.request_rate'] ?? 0),
+          requests: buckets.map((bucket) => getCounter(bucket.counters, 'http.requests')),
+          responses: buckets.map((bucket) => getCounter(bucket.counters, 'http.responses')),
+          failed: buckets.map((bucket) => getCounter(bucket.counters, 'vusers.failed')),
+          p50: buckets.map((bucket) => bucket.summaries?.['http.response_time']?.p50 ?? null),
+          p95: buckets.map((bucket) => bucket.summaries?.['http.response_time']?.p95 ?? null),
+          p99: buckets.map((bucket) => bucket.summaries?.['http.response_time']?.p99 ?? null),
+          mean: buckets.map((bucket) => bucket.summaries?.['http.response_time']?.mean ?? null),
+        };
+      }
+
+      function renderCards(report) {
+        const counters = report.aggregate.counters || {};
+        const summary = getResponseSummary(report);
+        const requests = getCounter(counters, 'http.requests');
+        const responses = getCounter(counters, 'http.responses');
+        const failed = getCounter(counters, 'vusers.failed');
+        const successRate = requests > 0 ? (responses / requests) * 100 : null;
+        const durationMs =
+          report.aggregate.lastMetricAt && report.aggregate.firstMetricAt
+            ? report.aggregate.lastMetricAt - report.aggregate.firstMetricAt
+            : null;
+        const avgRps =
+          durationMs && durationMs > 0 ? requests / (durationMs / 1000) : report.aggregate.rates?.['http.request_rate'];
+
+        const cards = [
+          {
+            label: 'Duration',
+            value: formatDuration(durationMs),
+            sub: `${formatNumber(requests)} requests`,
+          },
+          {
+            label: 'Success rate',
+            value: formatPercent(successRate),
+            className: successRate >= 99 ? 'good' : successRate >= 95 ? 'warn' : 'bad',
+            sub: `${formatNumber(responses)} responses`,
+          },
+          {
+            label: 'Failures',
+            value: formatNumber(failed),
+            className: failed === 0 ? 'good' : 'bad',
+            sub: `${formatNumber(getCounter(counters, 'errors.ETIMEDOUT'))} timeouts`,
+          },
+          {
+            label: 'Mean latency',
+            value: formatMs(summary?.mean),
+            sub: `p50 ${formatMs(summary?.p50)}`,
+          },
+          {
+            label: 'p95 latency',
+            value: formatMs(summary?.p95),
+            className: summary?.p95 > 1000 ? 'warn' : 'good',
+            sub: `p99 ${formatMs(summary?.p99)}`,
+          },
+          {
+            label: 'Avg throughput',
+            value: avgRps ? `${avgRps.toFixed(1)} req/s` : '—',
+            sub: `configured ${report.aggregate.rates?.['http.request_rate'] ?? '—'} req/s`,
+          },
+        ];
+
+        cardsEl.innerHTML = cards
+          .map(
+            (card) => `
+              <div class="card">
+                <div class="card-label">${card.label}</div>
+                <div class="card-value ${card.className || ''}">${card.value}</div>
+                <div class="card-sub">${card.sub}</div>
+              </div>
+            `
+          )
+          .join('');
+      }
+
+      function renderMeta(report, filename) {
+        const counters = report.aggregate.counters || {};
+        const codes = extractHttpCodes(counters).map(([code, count]) => `${code}: ${count}`).join(' · ');
+        reportMetaEl.style.display = 'block';
+        reportMetaEl.textContent = `${filename} · ${formatNumber(getCounter(counters, 'http.requests'))} requests · ${codes || 'no HTTP codes recorded'}`;
+      }
+
+      function renderErrors(report) {
+        const errors = extractErrors(report.aggregate.counters || {});
+        errorsListEl.innerHTML =
+          errors.length === 0
+            ? '<span class="pill">No aggregate errors recorded</span>'
+            : errors.map(([name, count]) => `<span class="pill">${name}: ${formatNumber(count)}</span>`).join('');
+
+        const labels = errors.map(([name]) => name);
+        const values = errors.map(([, count]) => count);
+
+        if (labels.length === 0) {
+          labels.push('none');
+          values.push(0);
+        }
+
+        charts.push(
+          new Chart(document.getElementById('errors-chart'), {
+            type: 'bar',
+            data: {
+              labels,
+              datasets: [
+                {
+                  label: 'Errors',
+                  data: values,
+                  backgroundColor: 'rgba(255, 123, 114, 0.75)',
+                  borderRadius: 6,
+                },
+              ],
+            },
+            options: {
+              ...chartDefaults,
+              plugins: { ...chartDefaults.plugins, legend: { display: false } },
+            },
+          })
+        );
+      }
+
+      function renderCharts(report) {
+        const series = buildSeries(report);
+        const summary = getResponseSummary(report);
+        const httpCodes = extractHttpCodes(report.aggregate.counters || {});
+
+        if (series) {
+          charts.push(
+            new Chart(document.getElementById('latency-chart'), {
+              type: 'line',
+              data: {
+                labels: series.labels,
+                datasets: [
+                  {
+                    label: 'p50',
+                    data: series.p50,
+                    borderColor: '#7ee787',
+                    backgroundColor: 'rgba(126, 231, 135, 0.12)',
+                    tension: 0.25,
+                    spanGaps: true,
+                  },
+                  {
+                    label: 'p95',
+                    data: series.p95,
+                    borderColor: '#f0b429',
+                    backgroundColor: 'rgba(240, 180, 41, 0.12)',
+                    tension: 0.25,
+                    spanGaps: true,
+                  },
+                  {
+                    label: 'p99',
+                    data: series.p99,
+                    borderColor: '#ff7b72',
+                    backgroundColor: 'rgba(255, 123, 114, 0.12)',
+                    tension: 0.25,
+                    spanGaps: true,
+                  },
+                  {
+                    label: 'mean',
+                    data: series.mean,
+                    borderColor: '#5b9dff',
+                    borderDash: [6, 4],
+                    tension: 0.25,
+                    spanGaps: true,
+                  },
+                ],
+              },
+              options: {
+                ...chartDefaults,
+                scales: {
+                  ...chartDefaults.scales,
+                  y: {
+                    ...chartDefaults.scales.y,
+                    title: { display: true, text: 'ms', color: '#8fa0b5' },
+                  },
+                },
+              },
+            })
+          );
+
+          charts.push(
+            new Chart(document.getElementById('rate-chart'), {
+              type: 'line',
+              data: {
+                labels: series.labels,
+                datasets: [
+                  {
+                    label: 'Request rate',
+                    data: series.requestRate,
+                    borderColor: '#5b9dff',
+                    backgroundColor: 'rgba(91, 157, 255, 0.18)',
+                    fill: true,
+                    tension: 0.25,
+                  },
+                ],
+              },
+              options: {
+                ...chartDefaults,
+                scales: {
+                  ...chartDefaults.scales,
+                  y: {
+                    ...chartDefaults.scales.y,
+                    title: { display: true, text: 'req/s', color: '#8fa0b5' },
+                  },
+                },
+              },
+            })
+          );
+
+          charts.push(
+            new Chart(document.getElementById('throughput-chart'), {
+              type: 'bar',
+              data: {
+                labels: series.labels,
+                datasets: [
+                  {
+                    label: 'Requests',
+                    data: series.requests,
+                    backgroundColor: 'rgba(91, 157, 255, 0.75)',
+                    borderRadius: 4,
+                  },
+                  {
+                    label: 'Responses',
+                    data: series.responses,
+                    backgroundColor: 'rgba(126, 231, 135, 0.75)',
+                    borderRadius: 4,
+                  },
+                  {
+                    label: 'Failed VUs',
+                    data: series.failed,
+                    backgroundColor: 'rgba(255, 123, 114, 0.75)',
+                    borderRadius: 4,
+                  },
+                ],
+              },
+              options: {
+                ...chartDefaults,
+                scales: {
+                  ...chartDefaults.scales,
+                  x: { ...chartDefaults.scales.x, stacked: false },
+                  y: { ...chartDefaults.scales.y, stacked: false },
+                },
+              },
+            })
+          );
+        }
+
+        if (summary) {
+          const labels = ['p50', 'p75', 'p90', 'p95', 'p99', 'p999'];
+          const values = labels.map((key) => summary[key] ?? null);
+
+          charts.push(
+            new Chart(document.getElementById('latency-summary-chart'), {
+              type: 'bar',
+              data: {
+                labels,
+                datasets: [
+                  {
+                    label: 'Latency (ms)',
+                    data: values,
+                    backgroundColor: [
+                      'rgba(126, 231, 135, 0.85)',
+                      'rgba(126, 231, 135, 0.7)',
+                      'rgba(240, 180, 41, 0.75)',
+                      'rgba(240, 180, 41, 0.85)',
+                      'rgba(255, 123, 114, 0.8)',
+                      'rgba(255, 123, 114, 0.95)',
+                    ],
+                    borderRadius: 6,
+                  },
+                ],
+              },
+              options: {
+                ...chartDefaults,
+                plugins: { ...chartDefaults.plugins, legend: { display: false } },
+                scales: {
+                  ...chartDefaults.scales,
+                  y: {
+                    ...chartDefaults.scales.y,
+                    title: { display: true, text: 'ms', color: '#8fa0b5' },
+                  },
+                },
+              },
+            })
+          );
+        }
+
+        const statusLabels = httpCodes.map(([code]) => code);
+        const statusValues = httpCodes.map(([, count]) => count);
+        const statusColors = statusLabels.map((code) => {
+          if (code.startsWith('2')) return 'rgba(126, 231, 135, 0.85)';
+          if (code.startsWith('4')) return 'rgba(240, 180, 41, 0.85)';
+          if (code.startsWith('5')) return 'rgba(255, 123, 114, 0.85)';
+          return 'rgba(91, 157, 255, 0.85)';
+        });
+
+        charts.push(
+          new Chart(document.getElementById('status-chart'), {
+            type: 'doughnut',
+            data: {
+              labels: statusLabels.length ? statusLabels : ['none'],
+              datasets: [
+                {
+                  data: statusValues.length ? statusValues : [1],
+                  backgroundColor: statusColors.length ? statusColors : ['rgba(143, 160, 181, 0.5)'],
+                  borderWidth: 0,
+                },
+              ],
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: {
+                  position: 'bottom',
+                  labels: { color: '#c7d2e0' },
+                },
+              },
+            },
+          })
+        );
+      }
+
+      function renderReport(report, filename) {
+        destroyCharts();
+        clearError();
+        renderMeta(report, filename);
+        renderCards(report);
+        renderCharts(report);
+        renderErrors(report);
+        dashboardEl.style.display = 'block';
+      }
+
+      async function handleFile(file) {
+        if (!file) return;
+        if (!file.name.endsWith('.json')) {
+          showError('Please drop a JSON report file.');
+          return;
+        }
+
+        try {
+          const text = await file.text();
+          const report = parseReport(text);
+          renderReport(report, file.name);
+        } catch (error) {
+          destroyCharts();
+          dashboardEl.style.display = 'none';
+          reportMetaEl.style.display = 'none';
+          showError(error instanceof Error ? error.message : 'Failed to parse report JSON.');
+        }
+      }
+
+      dropzone.addEventListener('dragover', (event) => {
+        event.preventDefault();
+        dropzone.classList.add('dragover');
+      });
+
+      dropzone.addEventListener('dragleave', () => {
+        dropzone.classList.remove('dragover');
+      });
+
+      dropzone.addEventListener('drop', (event) => {
+        event.preventDefault();
+        dropzone.classList.remove('dragover');
+        const file = event.dataTransfer?.files?.[0];
+        void handleFile(file);
+      });
+
+      fileInput.addEventListener('change', (event) => {
+        const file = event.target.files?.[0];
+        void handleFile(file);
+      });
+    </script>
+  </body>
+</html>
